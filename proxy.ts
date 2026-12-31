@@ -1,6 +1,6 @@
 import { next, waitUntil } from "@vercel/functions";
 import { classifyAICrawlerUserAgent, trackAICrawlerRequest } from "@datafast/ai-crawl";
-import { publicDataFastPage, websiteId, domain } from "./apps/web/src/lib/datafast-config";
+import { publicDataFastPage, websiteId, domain } from "./apps/web/src/lib/datafast-config.js";
 
 export const config = { matcher: ["/", "/robots.txt", "/sitemap.xml", "/llms.txt", "/llms-full.txt"] };
 
