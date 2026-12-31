@@ -30,18 +30,18 @@ export function chooseDataFastConsent(allowed: boolean) {
   if (!allowed) {
     deniedInMemory = true;
     // Outlasts every existing 30-day grant without storing an analytics identity.
-    try { document.cookie = datafastDenialCookie + "=1; Max-Age=2678400; Path=/; Secure; SameSite=Lax"; } catch {}
+    try { document.cookie = datafastDenialCookie + "=1; Max-Age=2678400; Path=/; Secure; SameSite=Lax"; } catch { /* Optional preference storage may be unavailable. */ }
     memorySession = "";
-    try { sessionStorage.removeItem("datafast_session_id"); } catch {}
+    try { sessionStorage.removeItem("datafast_session_id"); } catch { /* Optional preference storage may be unavailable. */ }
   }
   let persisted = false;
   try {
     const value = JSON.stringify({ allowed, expiresAt: Date.now() + consentLifetime });
     localStorage.setItem(datafastConsentKey, value);
     persisted = localStorage.getItem(datafastConsentKey) === value;
-  } catch {}
+  } catch { /* Optional preference storage may be unavailable. */ }
   if (!allowed && !persisted) {
-    try { localStorage.removeItem(datafastConsentKey); } catch {}
+    try { localStorage.removeItem(datafastConsentKey); } catch { /* Optional preference storage may be unavailable. */ }
   }
   if (allowed && persisted) {
     try {
