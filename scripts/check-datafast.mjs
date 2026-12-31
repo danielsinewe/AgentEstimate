@@ -108,3 +108,67 @@ mountDataFast(true, () => consent);
 trackDataFast(firstGoal);
 assert.equal(requests.length, beforeCookieVeto);
 console.log("Passed bounded agents, Singapore/Facebook people, owner opt-out and legacy DNT guards");
+
+// A failed withdrawal cannot revive a stale grant in another module/tab or reload.
+const consentKey = "agentestimate-datafast-consent-v1";
+const denialCookie = "__Host-agentestimate-datafast-denied";
+const { datafastChoice, chooseDataFastConsent } = await import("../apps/web/src/lib/public-datafast.ts");
+const jar = new Map();
+const cookieWrites = [];
+Object.defineProperty(document, "cookie", {
+  configurable: true,
+  get: () => Array.from(jar, ([key, value]) => key + "=" + value).join("; "),
+  set(value) {
+    cookieWrites.push(value);
+    const pair = value.split(";", 1)[0];
+    const at = pair.indexOf("=");
+    if (/Max-Age=0(?:;|$)/.test(value)) jar.delete(pair.slice(0, at));
+    else jar.set(pair.slice(0, at), pair.slice(at + 1));
+  },
+});
+const saved = new Map([["other-vendor-choice", "declined"]]);
+let writesFail = false;
+let removalsFail = false;
+let removalAttempts = 0;
+globalThis.localStorage = {
+  getItem(key) { return saved.get(key) ?? null; },
+  setItem(key, value) { if (writesFail) throw new Error("write denied"); saved.set(key, value); },
+  removeItem(key) { removalAttempts++; if (removalsFail) throw new Error("remove denied"); saved.delete(key); },
+};
+nav.userAgent = ua;
+assert.equal(chooseDataFastConsent(true), "granted");
+const staleGrant = saved.get(consentKey);
+const granted = JSON.parse(staleGrant);
+assert.ok(granted.expiresAt > Date.now() && granted.expiresAt <= Date.now() + 30 * 86400000);
+mountDataFast(true, () => datafastChoice() === "granted");
+const beforeWithdrawal = requests.length;
+writesFail = removalsFail = true;
+assert.equal(chooseDataFastConsent(false), "denied");
+assert.ok(removalAttempts > 0);
+assert.equal(saved.get(consentKey), staleGrant);
+assert.equal(jar.get(denialCookie), "1");
+assert.ok(cookieWrites.some((value) => value === denialCookie + "=1; Max-Age=2678400; Path=/; Secure; SameSite=Lax"));
+trackDataFast(firstGoal);
+assert.equal(requests.length, beforeWithdrawal);
+const reloaded = await import("../apps/web/src/lib/public-datafast.ts?withdrawal-reload=1");
+assert.notEqual(reloaded.datafastChoice, datafastChoice);
+assert.equal(reloaded.datafastChoice(), "denied");
+assert.equal(reloaded.chooseDataFastConsent(true), "denied");
+assert.equal(jar.get(denialCookie), "1");
+writesFail = removalsFail = false;
+assert.equal(reloaded.chooseDataFastConsent(true), "granted");
+assert.equal(jar.has(denialCookie), false);
+assert.equal(saved.get("other-vendor-choice"), "declined");
+// A successful persisted choice permits only the new instance; the old memory veto is safe.
+reloaded.mountDataFast(true, () => reloaded.datafastChoice() === "granted");
+const beforeRegrant = requests.length;
+reloaded.trackDataFast(firstGoal);
+assert.equal(requests.length, beforeRegrant + 1);
+// Both stores unavailable: never turn a failed new Allow into permission.
+saved.delete(consentKey);
+writesFail = true;
+Object.defineProperty(document, "cookie", { configurable: true, get() { throw new Error("cookies unavailable"); }, set() { throw new Error("cookies unavailable"); } });
+assert.notEqual(reloaded.chooseDataFastConsent(true), "granted");
+reloaded.trackDataFast(firstGoal);
+assert.equal(requests.length, beforeRegrant + 1);
+console.log("Passed persisted failed-withdrawal veto, reload, failed/successful regrant and unavailable stores");

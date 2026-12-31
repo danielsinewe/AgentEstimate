@@ -12,6 +12,46 @@ let lastPage = "";
 let lastView = 0;
 let memorySession = "";
 
+const datafastConsentKey = "agentestimate-datafast-consent-v1";
+const datafastDenialCookie = "__Host-agentestimate-datafast-denied";
+const consentLifetime = 30 * 86400000;
+let deniedInMemory = false;
+export function datafastChoice(): "granted" | "denied" | "unselected" {
+  try {
+    if (deniedInMemory || document.cookie.split(";").some((part) => part.trim() === datafastDenialCookie + "=1")) return "denied";
+    const saved = JSON.parse(localStorage.getItem(datafastConsentKey) || "null");
+    const now = Date.now();
+    const valid = typeof saved?.expiresAt === "number" && Number.isFinite(saved.expiresAt)
+      && saved.expiresAt > now && saved.expiresAt <= now + consentLifetime;
+    return valid ? saved.allowed === true ? "granted" : "denied" : "unselected";
+  } catch { return "unselected"; }
+}
+export function chooseDataFastConsent(allowed: boolean) {
+  if (!allowed) {
+    deniedInMemory = true;
+    // Outlasts every existing 30-day grant without storing an analytics identity.
+    try { document.cookie = datafastDenialCookie + "=1; Max-Age=2678400; Path=/; Secure; SameSite=Lax"; } catch {}
+    memorySession = "";
+    try { sessionStorage.removeItem("datafast_session_id"); } catch {}
+  }
+  let persisted = false;
+  try {
+    const value = JSON.stringify({ allowed, expiresAt: Date.now() + consentLifetime });
+    localStorage.setItem(datafastConsentKey, value);
+    persisted = localStorage.getItem(datafastConsentKey) === value;
+  } catch {}
+  if (!allowed && !persisted) {
+    try { localStorage.removeItem(datafastConsentKey); } catch {}
+  }
+  if (allowed && persisted) {
+    try {
+      document.cookie = datafastDenialCookie + "=; Max-Age=0; Path=/; Secure; SameSite=Lax";
+      if (!document.cookie.split(";").some((part) => part.trim() === datafastDenialCookie + "=1")) deniedInMemory = false;
+    } catch { /* A denial remains effective until it can be safely cleared. */ }
+  }
+  return datafastChoice();
+}
+
 // Exact owner opt-out also applies to manual SDK calls.
 function ignored() {
   if (document.cookie.split(";").some((part) => part.trim() === "datafast_ignore=true")) return true;
