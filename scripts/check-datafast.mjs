@@ -14,7 +14,7 @@ const nav = { userAgent: ua, language: "en-SG", webdriver: false };
 Object.defineProperty(globalThis, "navigator", { value: nav, configurable: true });
 globalThis.window = { navigator: nav, location: { href: origin + "/?token=secret#private" } };
 window.self = window.top = window.parent = window;
-globalThis.document = { referrer: "https://private.invalid/path?secret=1" };
+globalThis.document = { cookie: "", referrer: "https://private.invalid/path?secret=1" };
 globalThis.sessionStorage = { getItem: () => null, setItem: () => {} };
 let consent = false;
 mountDataFast(false, () => true);
@@ -56,3 +56,119 @@ window.location.href = origin + "/";
 trackDataFast(firstGoal);
 assert.equal(requests.length, 2);
 console.log("Passed public browser SDK checks for agentestimate");
+
+// Browser SDK guard regressions; no production requests are made.
+window.location.href = origin + "/";
+consent = true;
+let ignoredValue = null;
+globalThis.localStorage = { getItem: () => ignoredValue };
+document.cookie = "";
+const guardBase = requests.length;
+for (const agent of [
+  "Mozilla/5.0 (compatible; PetalBot; +https://webmaster.petalsearch.com/site/petalbot)",
+  "PetalBot/1.0", "Bytespider", "Googlebot/2.1", "Google-InspectionTool/1.0",
+  "AhrefsBot/7.0", "SemrushBot/7", "Slackbot-LinkExpanding 1.0", "facebookexternalhit/1.1",
+  "Twitterbot/1.0", "LinkedInBot/1.0", "Discordbot/2.0", "TelegramBot/1.0",
+]) {
+  nav.userAgent = agent;
+  mountDataFast(true, () => consent);
+  trackDataFast(firstGoal);
+  assert.equal(requests.length, guardBase, agent);
+}
+nav.userAgent = ua;
+for (const source of ["cookie", "localStorage"]) {
+  document.cookie = source === "cookie" ? "other=1; datafast_ignore=true" : "";
+  ignoredValue = source === "localStorage" ? "true" : null;
+  mountDataFast(true, () => consent);
+  trackDataFast(firstGoal);
+  assert.equal(requests.length, guardBase, source);
+}
+document.cookie = "";
+ignoredValue = null;
+for (const owner of [nav, window]) {
+  owner.doNotTrack = " YES ";
+  mountDataFast(true, () => consent);
+  trackDataFast(firstGoal);
+  delete owner.doNotTrack;
+  assert.equal(requests.length, guardBase, "legacy DNT");
+}
+for (const agent of [ua, ua + " [FBAN/FBIOS;FBAV/500.0;FBBV/1234]", "Mozilla/5.0 ProductPetalBotReader/1.0"]) {
+  nav.userAgent = agent;
+  document.cookie = "datafast_ignore=false; other_datafast_ignore=true";
+  ignoredValue = "false";
+  mountDataFast(true, () => consent);
+  const before = requests.length;
+  trackDataFast(firstGoal);
+  assert.equal(requests.length, before + 1, agent);
+}
+globalThis.localStorage = { getItem() { throw new Error("storage unavailable"); } };
+document.cookie = "datafast_ignore=true";
+const beforeCookieVeto = requests.length;
+mountDataFast(true, () => consent);
+trackDataFast(firstGoal);
+assert.equal(requests.length, beforeCookieVeto);
+console.log("Passed bounded agents, Singapore/Facebook people, owner opt-out and legacy DNT guards");
+
+// A failed withdrawal cannot revive a stale grant in another module/tab or reload.
+const consentKey = "agentestimate-datafast-consent-v1";
+const denialCookie = "__Host-agentestimate-datafast-denied";
+const { datafastChoice, chooseDataFastConsent } = await import("../apps/web/src/lib/public-datafast.ts");
+const jar = new Map();
+const cookieWrites = [];
+Object.defineProperty(document, "cookie", {
+  configurable: true,
+  get: () => Array.from(jar, ([key, value]) => key + "=" + value).join("; "),
+  set(value) {
+    cookieWrites.push(value);
+    const pair = value.split(";", 1)[0];
+    const at = pair.indexOf("=");
+    if (/Max-Age=0(?:;|$)/.test(value)) jar.delete(pair.slice(0, at));
+    else jar.set(pair.slice(0, at), pair.slice(at + 1));
+  },
+});
+const saved = new Map([["other-vendor-choice", "declined"]]);
+let writesFail = false;
+let removalsFail = false;
+let removalAttempts = 0;
+globalThis.localStorage = {
+  getItem(key) { return saved.get(key) ?? null; },
+  setItem(key, value) { if (writesFail) throw new Error("write denied"); saved.set(key, value); },
+  removeItem(key) { removalAttempts++; if (removalsFail) throw new Error("remove denied"); saved.delete(key); },
+};
+nav.userAgent = ua;
+assert.equal(chooseDataFastConsent(true), "granted");
+const staleGrant = saved.get(consentKey);
+const granted = JSON.parse(staleGrant);
+assert.ok(granted.expiresAt > Date.now() && granted.expiresAt <= Date.now() + 30 * 86400000);
+mountDataFast(true, () => datafastChoice() === "granted");
+const beforeWithdrawal = requests.length;
+writesFail = removalsFail = true;
+assert.equal(chooseDataFastConsent(false), "denied");
+assert.ok(removalAttempts > 0);
+assert.equal(saved.get(consentKey), staleGrant);
+assert.equal(jar.get(denialCookie), "1");
+assert.ok(cookieWrites.some((value) => value === denialCookie + "=1; Max-Age=2678400; Path=/; Secure; SameSite=Lax"));
+trackDataFast(firstGoal);
+assert.equal(requests.length, beforeWithdrawal);
+const reloaded = await import("../apps/web/src/lib/public-datafast.ts?withdrawal-reload=1");
+assert.notEqual(reloaded.datafastChoice, datafastChoice);
+assert.equal(reloaded.datafastChoice(), "denied");
+assert.equal(reloaded.chooseDataFastConsent(true), "denied");
+assert.equal(jar.get(denialCookie), "1");
+writesFail = removalsFail = false;
+assert.equal(reloaded.chooseDataFastConsent(true), "granted");
+assert.equal(jar.has(denialCookie), false);
+assert.equal(saved.get("other-vendor-choice"), "declined");
+// A successful persisted choice permits only the new instance; the old memory veto is safe.
+reloaded.mountDataFast(true, () => reloaded.datafastChoice() === "granted");
+const beforeRegrant = requests.length;
+reloaded.trackDataFast(firstGoal);
+assert.equal(requests.length, beforeRegrant + 1);
+// Both stores unavailable: never turn a failed new Allow into permission.
+saved.delete(consentKey);
+writesFail = true;
+Object.defineProperty(document, "cookie", { configurable: true, get() { throw new Error("cookies unavailable"); }, set() { throw new Error("cookies unavailable"); } });
+assert.notEqual(reloaded.chooseDataFastConsent(true), "granted");
+reloaded.trackDataFast(firstGoal);
+assert.equal(requests.length, beforeRegrant + 1);
+console.log("Passed persisted failed-withdrawal veto, reload, failed/successful regrant and unavailable stores");

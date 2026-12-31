@@ -1,18 +1,9 @@
-import { mountDataFast } from "./lib/public-datafast";
+import { mountDataFast, datafastChoice, chooseDataFastConsent } from "./lib/public-datafast";
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { subscribeToAuth } from './lib/supabase';
 import { AHREFS_CONSENT_KEY, AHREFS_GRANT_MESSAGE, ahrefsConsent, publicAhrefsLocation } from './publicAhrefs';
 
 const datafastConsentKey = "agentestimate-datafast-consent-v1";
-function datafastChoice(): "granted" | "denied" | "unselected" {
-  try {
-    const saved = JSON.parse(localStorage.getItem(datafastConsentKey) || "null");
-    const now = Date.now();
-    const valid = typeof saved?.expiresAt === "number" && Number.isFinite(saved.expiresAt)
-      && saved.expiresAt > now && saved.expiresAt <= now + 30 * 86400000;
-    return valid ? saved.allowed === true ? "granted" : "denied" : "unselected";
-  } catch { return "unselected"; }
-}
 
 const consentEvent = 'agent-eta:ahrefs-consent';
 function readChoice() {
@@ -35,8 +26,7 @@ export default function PublicAhrefs() {
     return () => window.removeEventListener("storage", refresh);
   }, []);
   function chooseDataFast(allowed: boolean) {
-    try { localStorage.setItem(datafastConsentKey, JSON.stringify({ allowed, expiresAt: Date.now() + 30 * 86400000 })); } catch {}
-    setDatafastSelection(datafastChoice());
+    setDatafastSelection(chooseDataFastConsent(allowed));
     setOpen(false);
   }
 
@@ -85,7 +75,7 @@ export default function PublicAhrefs() {
         <p><a href="https://ahrefs.com/privacy-policy" target="_blank" rel="noreferrer noopener">Ahrefs privacy policy</a></p>
         <div><button type="button" onClick={() => choose('denied')}>Decline all analytics</button><button type="button" onClick={() => choose('granted')}>Allow Ahrefs visits</button></div>
         <div>
-          <p>DataFast can measure visits and public installation clicks across our projects after your separate permission. Private runs, accounts and form contents are excluded. The choice lasts up to 30 days. Cookieless events use a session identifier in this browser tab and include a fixed public address, event name, device, language, timezone and connection information.</p>
+          <p>DataFast can measure visits and public installation clicks across our projects after your separate permission. Private runs, accounts and form contents are excluded. Permission lasts up to 30 days. An essential denial preference lasts 31 days so withdrawal survives unavailable browser storage. Cookieless events use a session identifier in this browser tab and include a fixed public address, event name, device, language, timezone and connection information.</p>
           <p>Public AI crawler requests may also be counted server-side using the public address, user agent and connection IP. Private addresses and cookies are excluded.</p>
           <p><a href="https://datafa.st/privacy-policy" target="_blank" rel="noreferrer noopener">DataFast privacy policy</a></p>
           <button type="button" onClick={() => chooseDataFast(true)}>Allow DataFast</button>
