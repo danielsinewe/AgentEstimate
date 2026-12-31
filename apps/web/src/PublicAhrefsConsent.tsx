@@ -78,12 +78,12 @@ export default function PublicAhrefs() {
   return <>
     {tracker}
     {['granted', 'denied'].includes(choice) && datafastSelection !== 'unselected' && !open
-      ? <button className="public-ahrefs-preferences" type="button" onClick={() => setOpen(true)}>Ahrefs visit preferences</button>
+      ? <button className="public-ahrefs-preferences" type="button" onClick={() => setOpen(true)}>Visit analytics preferences</button>
       : <section className="public-ahrefs-panel" aria-labelledby="public-ahrefs-title">
-        <h2 id="public-ahrefs-title">Optional Ahrefs visit analytics</h2>
+        <h2 id="public-ahrefs-title">Optional visit analytics</h2>
         <p>Allow Ahrefs to measure visits to this public landing page? It receives a fixed public path, a generic title and browser/device information in an isolated document. Private runs, accounts, form entries, queries, fragments and referring URLs are excluded. This choice lasts 180 days; you can decline or withdraw at any time. Browser privacy signals prevent collection.</p>
         <p><a href="https://ahrefs.com/privacy-policy" target="_blank" rel="noreferrer noopener">Ahrefs privacy policy</a></p>
-        <div><button type="button" onClick={() => choose('denied')}>Decline Ahrefs</button><button type="button" onClick={() => choose('granted')}>Allow Ahrefs visits</button></div>
+        <div><button type="button" onClick={() => choose('denied')}>Decline all analytics</button><button type="button" onClick={() => choose('granted')}>Allow Ahrefs visits</button></div>
         <div>
           <p>DataFast can measure visits and public installation clicks across our projects after your separate permission. Private runs, accounts and form contents are excluded.</p>
           <button type="button" onClick={() => chooseDataFast(true)}>Allow DataFast</button>
