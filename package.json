@@ -36,5 +36,10 @@
   "allowScripts": {
     "esbuild@0.28.2": true,
     "fsevents@2.3.3": true
+  },
+  "dependencies": {
+    "@datafast/ai-crawl": "1.0.9",
+    "@vercel/functions": "4.0.9",
+    "datafast": "3.0.19"
   }
 }

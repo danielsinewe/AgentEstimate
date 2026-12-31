@@ -1,3 +1,4 @@
+import { trackDataFast } from "./lib/public-datafast";
 import { formatDuration } from '@agent-eta/core';
 import { ArrowDown, ArrowUpRight, LockKeyhole, RefreshCw } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -148,7 +149,7 @@ export default function LandingPage() {
               <li>No measured completion or accuracy result. No provider call or cloud sync.</li>
             </ol>
           </details>
-          <a href="https://github.com/danielsinewe/AgentEstimate#plugin--hooks">Install or update the Codex plugin →</a>
+          <a href="https://github.com/danielsinewe/AgentEstimate#plugin--hooks" onClick={() => trackDataFast("agenteta_plugin_install_clicked")}>Install or update the Codex plugin →</a>
         </section>
 
         <section className="public-dashboard" id="dashboard" aria-labelledby="dashboard-title">

@@ -1,6 +1,7 @@
 import { lazy, Suspense } from 'react';
 import LandingPage from './LandingPage';
 import PublicAhrefs from './PublicAhrefsConsent';
+import { PublicDataFastConsent } from './PublicDataFastConsent';
 
 const OverviewPage = lazy(() => import('./Overview'));
 
@@ -13,7 +14,7 @@ function App() {
       </Suspense>
     );
   }
-  return <><LandingPage /><PublicAhrefs /></>;
+  return <><LandingPage /><PublicAhrefs /><PublicDataFastConsent /></>;
 }
 
 export default App;
