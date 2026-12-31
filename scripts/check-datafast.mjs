@@ -69,6 +69,9 @@ for (const agent of [
   "PetalBot/1.0", "Bytespider", "Googlebot/2.1", "Google-InspectionTool/1.0",
   "AhrefsBot/7.0", "SemrushBot/7", "Slackbot-LinkExpanding 1.0", "facebookexternalhit/1.1",
   "Twitterbot/1.0", "LinkedInBot/1.0", "Discordbot/2.0", "TelegramBot/1.0",
+  ...["ChatGPT-User", "Claude-User", "Perplexity-User", "OAI-SearchBot",
+    "Chrome-Lighthouse", "AhrefsSiteAudit", "meta-webindexer", "Googlebot-Image",
+    "ReflectionBot"].map((name) => `${ua} (compatible; ${name}/1.0)`),
 ]) {
   nav.userAgent = agent;
   mountDataFast(true, () => consent);
@@ -92,10 +95,24 @@ for (const owner of [nav, window]) {
   delete owner.doNotTrack;
   assert.equal(requests.length, guardBase, "legacy DNT");
 }
-for (const agent of [ua, ua + " [FBAN/FBIOS;FBAV/500.0;FBBV/1234]", "Mozilla/5.0 ProductPetalBotReader/1.0"]) {
+for (const agent of [
+  ua, ua + " [FBAN/FBIOS;FBAV/500.0;FBBV/1234]", "Mozilla/5.0 ProductPetalBotReader/1.0",
+  ...["ChatGPT", "Gemini", "Claude", "Perplexity", "Copilot", "Grok", "Mistral",
+    "OpenAI", "Anthropic", "DeepSeek", "Kimi", "Qwen"].map((name) => `${ua} ${name}/1.0`),
+  "Mozilla/5.0 (Linux; Android 15; Pixel 9; wv) AppleWebKit/537.36 Version/4.0 Chrome/145.0.0.0 Mobile Safari/537.36 Claude/1.0",
+  "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1 Copilot/1.0",
+  ...["NotGPTBot", "GPTBotanical", "PetalBotanical", "Meta-WebIndexerReader",
+    "Chrome-LighthouseTheme", "Other-GPTBot", "GPTBot_Reader"].map((name) => `${ua} ${name}/1.0`),
+]) {
   nav.userAgent = agent;
   document.cookie = "datafast_ignore=false; other_datafast_ignore=true";
   ignoredValue = "false";
+  consent = false;
+  const beforeChoice = requests.length;
+  mountDataFast(true, () => consent);
+  trackDataFast(firstGoal);
+  assert.equal(requests.length, beforeChoice, "no grant: " + agent);
+  consent = true;
   mountDataFast(true, () => consent);
   const before = requests.length;
   trackDataFast(firstGoal);
@@ -107,7 +124,7 @@ const beforeCookieVeto = requests.length;
 mountDataFast(true, () => consent);
 trackDataFast(firstGoal);
 assert.equal(requests.length, beforeCookieVeto);
-console.log("Passed bounded agents, Singapore/Facebook people, owner opt-out and legacy DNT guards");
+console.log("Passed named agents and audits, Singapore/mobile/AI browser fixtures, owner opt-out and legacy DNT guards");
 
 // A failed withdrawal cannot revive a stale grant in another module/tab or reload.
 const consentKey = "agentestimate-datafast-consent-v1";

@@ -1,4 +1,3 @@
-import { classifyAICrawlerUserAgent } from "@datafast/ai-crawl";
 import {
   generateSessionId, generateVisitorId, getDeviceInfo, isInIframe,
   isLikelyBot, isValidSessionId, type BaseEventPayload,
@@ -58,7 +57,9 @@ function ignored() {
   try { return localStorage.getItem("datafast_ignore") === "true"; }
   catch { return false; } // Existing cookieless consent remains usable without localStorage.
 }
-const knownAgent = /(?:^|[\s;(])(?:PetalBot|Bytespider|Googlebot|Google-InspectionTool|AhrefsBot|SemrushBot|Slackbot-LinkExpanding|facebookexternalhit|Twitterbot|LinkedInBot|Discordbot|TelegramBot)(?:\/[0-9.]+)?(?=$|[\s;,)])/i;
+// Reviewed against ai-crawl 1.0.9. Only named crawlers, previews and audits
+// trigger this veto. AI product names and longer lookalikes stay eligible.
+const knownAgent = /(?:^|[\s;(,])(?:ChatGPT-User|OAI-SearchBot|OAI-AdsBot|GPTBot|Claude-User|Claude-SearchBot|ClaudeBot|Perplexity-User|PerplexityBot|Google-InspectionTool|GoogleOther|Google-Extended|Google-CloudVertexBot|Google-Agent|Google-NotebookLM|Google-Read-Aloud|Googlebot|GoogleAgent|MistralAI-User|MistralAI-Index|Bingbot|msnbot|Applebot-Extended|Applebot|Amazonbot|Amzn-SearchBot|Amzn-User|DuckAssistBot|xAI-SearchBot|Grok-DeepSearch|GrokBot|xAI-Bot|xAI-Grok|xAI-Web-Crawler|meta-externalagent|meta-externalfetcher|FacebookBot|Kimi-User|Kimi-SearchBot|KimiBot|Doubaobot|Bytespider|TikTokSpider|ERNIEBot|YiyanBot|Baiduspider|Qwen-User|QwenBot|TongyiBot|AliyunBot|ChatGLM-Spider|DeepSeekBot|cohere-ai|cohere-training-data-crawler|AI2Bot|YouBot|CCBot|Googlebot-Image|Googlebot-Video|Googlebot-News|GoogleOther-Image|GoogleOther-Video|AdsBot-Google|AdsBot-Google-Mobile|Mediapartners-Google|anthropic-ai|PetalBot|Slackbot-LinkExpanding|facebookexternalhit|Twitterbot|LinkedInBot|Discordbot|TelegramBot|AhrefsBot|SemrushBot|Chrome-Lighthouse|AhrefsSiteAudit|meta-webindexer|HeadlessChrome|PhantomJS|YandexBot|DuckDuckBot|DataForSeoBot|ExaSearchBot|LinkupBot|ShapBot|KeenableBot|SofyaBot|CartographerBot|ReflectionBot)(?=$|[\s;/),])/i;
 function doNotTrack() {
   return [navigator.doNotTrack, (window as Window & { doNotTrack?: string }).doNotTrack]
     .some((value) => ["1", "yes"].includes(String(value ?? "").trim().toLowerCase()));
@@ -84,7 +85,7 @@ function send(goal?: Goal) {
     const url = new URL(window.location.href);
     const href = publicDataFastPage(url);
     if (!href || href !== active.page || isInIframe() || isLikelyBot() ||
-        classifyAICrawlerUserAgent(navigator.userAgent) || knownAgent.test(navigator.userAgent) ||
+        knownAgent.test(navigator.userAgent) ||
         doNotTrack() ||
         (navigator as Navigator & { globalPrivacyControl?: boolean }).globalPrivacyControl ||
         ["qa", "__qa", "test_mode", "owner_preview", "preview_qa", "portfolio_internal"]
