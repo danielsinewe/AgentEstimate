@@ -74,13 +74,16 @@ describe('empty analytics document parent handshake', () => {
     expect(frame.scripts[0]?.src).toBe('https://analytics.ahrefs.com/analytics.js');
     expect(frame.scripts[0]?.dataset).toEqual({ key: 'v/M/pXBKB03JRG2FO5f56w', pageLocation: 'https://agentestimate.vercel.app/' });
   });
-  it('keeps normal and private routes on the original CSP', () => {
+  it('keeps private routes on the original CSP and permits DataFast only on the public landing page', () => {
     const config = JSON.parse(readFileSync(new URL('../../../vercel.json', import.meta.url), 'utf8'));
     const normal = config.headers[0];
     const child = config.headers[1];
     const matcher = new RegExp(`^${normal.source}$`, 'u');
-    for (const path of ['/', '/overview', '/assets/app.js', '/community', '/ahrefs-public-extra']) expect(matcher.test(path)).toBe(true);
+    for (const path of ['/overview', '/assets/app.js', '/community', '/ahrefs-public-extra']) expect(matcher.test(path)).toBe(true);
     expect(matcher.test('/ahrefs-public')).toBe(false);
+    expect(matcher.test('/')).toBe(false);
+    const landing = config.headers.find((header: { source: string }) => header.source === '/');
+    expect(landing.headers.find((header: { key: string }) => header.key === 'Content-Security-Policy').value).toContain("connect-src 'self' https://datafa.st");
     expect(child.source).toBe('/ahrefs-public');
     expect(normal.headers.find((header: { key: string }) => header.key === 'Content-Security-Policy').value)
       .toBe("default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://qrdgyonmrznmrauyiesn.supabase.co wss://qrdgyonmrznmrauyiesn.supabase.co; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
