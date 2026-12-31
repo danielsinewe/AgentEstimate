@@ -14,7 +14,7 @@ const nav = { userAgent: ua, language: "en-SG", webdriver: false };
 Object.defineProperty(globalThis, "navigator", { value: nav, configurable: true });
 globalThis.window = { navigator: nav, location: { href: origin + "/?token=secret#private" } };
 window.self = window.top = window.parent = window;
-globalThis.document = { referrer: "https://private.invalid/path?secret=1" };
+globalThis.document = { cookie: "", referrer: "https://private.invalid/path?secret=1" };
 globalThis.sessionStorage = { getItem: () => null, setItem: () => {} };
 let consent = false;
 mountDataFast(false, () => true);
@@ -56,3 +56,55 @@ window.location.href = origin + "/";
 trackDataFast(firstGoal);
 assert.equal(requests.length, 2);
 console.log("Passed public browser SDK checks for agentestimate");
+
+// Browser SDK guard regressions; no production requests are made.
+window.location.href = origin + "/";
+consent = true;
+let ignoredValue = null;
+globalThis.localStorage = { getItem: () => ignoredValue };
+document.cookie = "";
+const guardBase = requests.length;
+for (const agent of [
+  "Mozilla/5.0 (compatible; PetalBot; +https://webmaster.petalsearch.com/site/petalbot)",
+  "PetalBot/1.0", "Bytespider", "Googlebot/2.1", "Google-InspectionTool/1.0",
+  "AhrefsBot/7.0", "SemrushBot/7", "Slackbot-LinkExpanding 1.0", "facebookexternalhit/1.1",
+  "Twitterbot/1.0", "LinkedInBot/1.0", "Discordbot/2.0", "TelegramBot/1.0",
+]) {
+  nav.userAgent = agent;
+  mountDataFast(true, () => consent);
+  trackDataFast(firstGoal);
+  assert.equal(requests.length, guardBase, agent);
+}
+nav.userAgent = ua;
+for (const source of ["cookie", "localStorage"]) {
+  document.cookie = source === "cookie" ? "other=1; datafast_ignore=true" : "";
+  ignoredValue = source === "localStorage" ? "true" : null;
+  mountDataFast(true, () => consent);
+  trackDataFast(firstGoal);
+  assert.equal(requests.length, guardBase, source);
+}
+document.cookie = "";
+ignoredValue = null;
+for (const owner of [nav, window]) {
+  owner.doNotTrack = " YES ";
+  mountDataFast(true, () => consent);
+  trackDataFast(firstGoal);
+  delete owner.doNotTrack;
+  assert.equal(requests.length, guardBase, "legacy DNT");
+}
+for (const agent of [ua, ua + " [FBAN/FBIOS;FBAV/500.0;FBBV/1234]", "Mozilla/5.0 ProductPetalBotReader/1.0"]) {
+  nav.userAgent = agent;
+  document.cookie = "datafast_ignore=false; other_datafast_ignore=true";
+  ignoredValue = "false";
+  mountDataFast(true, () => consent);
+  const before = requests.length;
+  trackDataFast(firstGoal);
+  assert.equal(requests.length, before + 1, agent);
+}
+globalThis.localStorage = { getItem() { throw new Error("storage unavailable"); } };
+document.cookie = "datafast_ignore=true";
+const beforeCookieVeto = requests.length;
+mountDataFast(true, () => consent);
+trackDataFast(firstGoal);
+assert.equal(requests.length, beforeCookieVeto);
+console.log("Passed bounded agents, Singapore/Facebook people, owner opt-out and legacy DNT guards");

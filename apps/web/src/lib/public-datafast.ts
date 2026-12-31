@@ -12,6 +12,18 @@ let lastPage = "";
 let lastView = 0;
 let memorySession = "";
 
+// Exact owner opt-out also applies to manual SDK calls.
+function ignored() {
+  if (document.cookie.split(";").some((part) => part.trim() === "datafast_ignore=true")) return true;
+  try { return localStorage.getItem("datafast_ignore") === "true"; }
+  catch { return false; } // Existing cookieless consent remains usable without localStorage.
+}
+const knownAgent = /(?:^|[\s;(])(?:PetalBot|Bytespider|Googlebot|Google-InspectionTool|AhrefsBot|SemrushBot|Slackbot-LinkExpanding|facebookexternalhit|Twitterbot|LinkedInBot|Discordbot|TelegramBot)(?:\/[0-9.]+)?(?=$|[\s;,)])/i;
+function doNotTrack() {
+  return [navigator.doNotTrack, (window as Window & { doNotTrack?: string }).doNotTrack]
+    .some((value) => ["1", "yes"].includes(String(value ?? "").trim().toLowerCase()));
+}
+
 // The cookieless SDK uses an ephemeral visitor ID per event and a tab session.
 function session() {
   if (memorySession) return memorySession;
@@ -28,12 +40,12 @@ function session() {
 // Manual payloads keep the SDK's default location and referrer capture off.
 function send(goal?: Goal) {
   try {
-    if (!active || !active.permitted() || (goal !== undefined && !goals.has(goal))) return;
+    if (!active || !active.permitted() || ignored() || (goal !== undefined && !goals.has(goal))) return;
     const url = new URL(window.location.href);
     const href = publicDataFastPage(url);
     if (!href || href !== active.page || isInIframe() || isLikelyBot() ||
-        classifyAICrawlerUserAgent(navigator.userAgent) ||
-        ["1", "yes"].includes(navigator.doNotTrack ?? "") ||
+        classifyAICrawlerUserAgent(navigator.userAgent) || knownAgent.test(navigator.userAgent) ||
+        doNotTrack() ||
         (navigator as Navigator & { globalPrivacyControl?: boolean }).globalPrivacyControl ||
         ["qa", "__qa", "test_mode", "owner_preview", "preview_qa", "portfolio_internal"]
           .some((key) => url.searchParams.has(key))) return;
