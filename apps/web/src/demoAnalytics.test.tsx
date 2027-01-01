@@ -27,6 +27,12 @@ function elements(node: ReactNode): Element[] {
   return [element, ...elements(element.props.children as ReactNode)];
 }
 
+function click(element: Element | undefined, event?: unknown) {
+  const onClick = element?.props.onClick;
+  if (typeof onClick !== 'function') throw new Error('Expected an onClick handler');
+  onClick(event);
+}
+
 beforeEach(() => {
   state.values = [];
   state.tracked.mockClear();
@@ -45,14 +51,14 @@ describe('public CLI demo link wiring', () => {
     expect(links[0]?.props.children).toBe('CLI demo');
     expect(state.tracked).not.toHaveBeenCalled();
     const event = { preventDefault: vi.fn() };
-    (links[0]?.props.onClick as (event: unknown) => void)(event);
+    click(links[0], event);
     expect(state.tracked.mock.calls).toEqual([['agenteta_demo_clicked']]);
     expect(event.preventDefault).not.toHaveBeenCalled();
     const video = tree.find((element) => element.type === 'video');
     expect(video?.props.controls).toBe(true);
     expect(Object.keys(video?.props ?? {}).filter((key) => key.startsWith('on'))).toEqual([]);
     const install = tree.find((element) => element.type === 'a' && String(element.props.href).endsWith('#plugin--hooks'));
-    (install?.props.onClick as () => void)();
+    click(install);
     expect(state.tracked.mock.calls[1]).toEqual(['agenteta_plugin_install_clicked']);
   });
 
@@ -61,10 +67,10 @@ describe('public CLI demo link wiring', () => {
     const tree = elements(PublicAhrefs());
     expect(tree.some((element) => element.type === 'p' && String(element.props.children).includes('CLI demo link'))).toBe(true);
     const allow = tree.find((element) => element.type === 'button' && element.props.children === 'Allow DataFast');
-    (allow?.props.onClick as () => void)();
+    click(allow);
     expect(state.choose.mock.calls).toEqual([[true, true]]);
     const decline = tree.find((element) => element.type === 'button' && element.props.children === 'Decline DataFast');
-    (decline?.props.onClick as () => void)();
+    click(decline);
     expect(state.choose.mock.calls[1]).toEqual([false, false]);
   });
 
