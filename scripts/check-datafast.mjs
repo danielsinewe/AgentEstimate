@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mountDataFast, trackDataFast } from "../apps/web/src/lib/public-datafast.ts";
+import { mountDataFast, trackDataFast, setDataFastAnonymousContext } from "../apps/web/src/lib/public-datafast.ts";
 
 // Run in an isolated Bun process. All network traffic is intercepted before mounting.
 const origin = "https://agentestimate.vercel.app";
@@ -16,6 +16,7 @@ globalThis.window = { navigator: nav, location: { href: origin + "/?token=secret
 window.self = window.top = window.parent = window;
 globalThis.document = { cookie: "", referrer: "https://private.invalid/path?secret=1" };
 globalThis.sessionStorage = { getItem: () => null, setItem: () => {} };
+setDataFastAnonymousContext(true);
 let consent = false;
 mountDataFast(false, () => true);
 trackDataFast(firstGoal);
@@ -193,6 +194,7 @@ assert.ok(cookieWrites.some((value) => value === denialCookie + "=1; Max-Age=267
 trackDataFast(firstGoal);
 assert.equal(requests.length, beforeWithdrawal);
 const reloaded = await import("../apps/web/src/lib/public-datafast.ts?withdrawal-reload=1");
+reloaded.setDataFastAnonymousContext(true);
 assert.notEqual(reloaded.datafastChoice, datafastChoice);
 assert.equal(reloaded.datafastChoice(), "denied");
 assert.equal(reloaded.chooseDataFastConsent(true), "denied");

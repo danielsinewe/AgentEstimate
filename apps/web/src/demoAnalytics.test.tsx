@@ -13,6 +13,7 @@ vi.mock('react', async (original) => ({
 vi.mock('./lib/public-datafast', () => ({
   trackDataFast: state.tracked, chooseDataFastConsent: state.choose,
   mountDataFast: vi.fn(), datafastChoice: () => 'granted',
+  publicDataFastContext: () => true, setDataFastAnonymousContext: vi.fn(),
 }));
 vi.mock('./lib/supabase', () => ({}));
 vi.mock('@agent-eta/core', () => ({ formatDuration: vi.fn() }));
