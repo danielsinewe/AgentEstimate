@@ -1,9 +1,46 @@
 import { afterEach, expect, test, vi } from "vitest";
 import * as React from "react";
-import * as jsxRuntime from "react/jsx-runtime";
-import { readFileSync } from "node:fs";
-import ts from "typescript";
 import * as datafast from "./public-datafast";
+import Component from "../PublicAhrefsConsent";
+
+const harness = vi.hoisted(() => ({
+  hooks: null as null | {
+    useState: (initial: unknown) => unknown;
+    useEffect: (effect: () => void | (() => void), deps?: unknown[]) => void;
+    useSyncExternalStore: (
+      subscribe: (callback: () => void) => () => void,
+      read: () => unknown,
+    ) => unknown;
+  },
+  auth: undefined as undefined | ((event: string, session: object | null) => void),
+}));
+vi.mock("react", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("react")>();
+  return {
+    ...actual,
+    useState: (initial: unknown) => harness.hooks!.useState(initial),
+    useEffect: (effect: () => void | (() => void), deps?: unknown[]) =>
+      harness.hooks!.useEffect(effect, deps),
+    useSyncExternalStore: (
+      subscribe: (callback: () => void) => () => void,
+      read: () => unknown,
+    ) => harness.hooks!.useSyncExternalStore(subscribe, read),
+  };
+});
+vi.mock("../lib/supabase", () => ({
+  subscribeToAuth(callback: NonNullable<typeof harness.auth>) {
+    harness.auth = callback;
+    callback("INITIAL_SESSION", null);
+    return { unsubscribe() {} };
+  },
+}));
+vi.mock("../publicAhrefs", () => ({
+  AHREFS_CONSENT_KEY: "fixture-ahrefs",
+  AHREFS_GRANT_MESSAGE: "grant",
+  ahrefsConsent: () => "denied",
+  publicAhrefsLocation: (_href: string, choice: string) =>
+    choice === "granted" ? "https://public.invalid/" : null,
+}));
 
 // Browser primitives only: no DOM package or network is needed for these guards.
 class TestStorage {
@@ -70,8 +107,8 @@ type Effect = {
   deps: unknown[] | undefined;
   cleanup: (() => void) | undefined;
 };
-// Execute the actual TypeScript-compiled controls and React JSX with a small hook
-// emitter. Only routing, visual primitives and other analytics providers are stubbed.
+// Import the actual controls through Vitest's normal TSX transform and execute
+// their React JSX with a small hook emitter. Other providers are stubbed.
 // This is trusted-handler simulation; the parent browser check owns real input.
 function controls() {
   const instances = new Map<string, { hooks: unknown[]; effects: Effect[] }>();
@@ -80,7 +117,6 @@ function controls() {
   let dirty = false;
   let pending: (() => void)[] = [];
   let buttons = new Map<string, (event: unknown) => void>();
-  let auth: ((event: string, session: object | null) => void) | undefined;
   const hooks = {
     ...React,
     useState(initial: unknown) {
@@ -135,86 +171,7 @@ function controls() {
       return read();
     },
   };
-  const module = { exports: {} as Record<string, React.ComponentType> };
-  const output = ts.transpileModule(
-    readFileSync(
-      new URL("../PublicAhrefsConsent.tsx", import.meta.url),
-      "utf8",
-    ),
-    {
-      compilerOptions: {
-        module: ts.ModuleKind.CommonJS,
-        jsx: ts.JsxEmit.ReactJSX,
-      },
-    },
-  ).outputText;
-  const no = () => {};
-  const ahrefs = {
-    AHREFS_CONSENT_KEY: "fixture-ahrefs",
-    AHREFS_CONSENT_DAYS: 180,
-    AHREFS_CONSENT_EVENT: "fixture-ahrefs-event",
-    AHREFS_GRANT_MESSAGE: "grant",
-    googleAnalyticsConsent: () => "denied",
-    ahrefsConsent: () => "denied",
-    readVisitAnalyticsChoice: () => "denied",
-    publicAhrefsDocument: () => "",
-    publicAhrefsLocation: (_href: string, choice: string) =>
-      choice === "granted" ? "https://public.invalid/" : null,
-    publicAhrefsPage: () => "/",
-  };
-  new Function("require", "module", "exports", output)(
-    (name: string) => {
-      if (name === "react") return hooks;
-      if (name === "react/jsx-runtime") return jsxRuntime;
-      if (name.endsWith("public-datafast")) return datafast;
-      if (name.endsWith("public-ahrefs") || name === "./publicAhrefs")
-        return ahrefs;
-      if (name.endsWith("native-platform"))
-        return { isNativeApp: () => native };
-      if (name.endsWith("public-google-analytics"))
-        return {
-          GOOGLE_CONSENT_KEY: "fixture-google",
-          googleAnalyticsConsent: () => "denied",
-          pausePublicGoogleAnalytics: no,
-          revokePublicGoogleAnalytics: no,
-          trackPublicGooglePage: no,
-          publicAnalyticsLocation: () => "/",
-        };
-      if (name === "./lib/supabase")
-        return {
-          subscribeToAuth(callback: typeof auth) {
-            auth = callback;
-            callback!("INITIAL_SESSION", null);
-            return { unsubscribe: no };
-          },
-        };
-      if (name === "@tanstack/react-router")
-        return {
-          useRouterState: ({
-            select,
-          }: {
-            select: (state: unknown) => unknown;
-          }) =>
-            select({
-              location: {
-                pathname: window.location.pathname,
-                href: window.location.href,
-              },
-            }),
-          Link: ({ to, ...props }: Record<string, unknown>) =>
-            React.createElement("a", { href: to, ...props }),
-        };
-      if (name === "@/components/ui/button")
-        return {
-          Button: (props: Record<string, unknown>) =>
-            React.createElement("button", props),
-        };
-      throw Error("Unexpected dependency: " + name);
-    },
-    module,
-    module.exports,
-  );
-  const Component = module.exports["default"]!;
+  harness.hooks = hooks;
   function walk(node: unknown, path = "0"): void {
     if (Array.isArray(node)) {
       node.forEach((value, index) => walk(value, `${path}.${index}`));
@@ -264,7 +221,7 @@ function controls() {
     click,
     handler: (label: string) => buttons.get(label)!,
     auth: (session: object | null) => {
-      auth!("SIGNED_IN", session);
+      harness.auth!("SIGNED_IN", session);
     },
     stop: () =>
       instances.forEach((instance) =>
@@ -272,7 +229,6 @@ function controls() {
       ),
   };
 }
-let native = false;
 let stop: (() => void) | undefined;
 const descriptors = new Map<string, PropertyDescriptor | undefined>();
 afterEach(() => {
