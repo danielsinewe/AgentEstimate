@@ -64,6 +64,16 @@ let ignoredValue = null;
 globalThis.localStorage = { getItem: () => ignoredValue };
 document.cookie = "";
 const guardBase = requests.length;
+// Dedicated crawler declarations, independent of the production expression.
+const addedAgents = [
+  "GeedoShopProductFinder", "GeedoProductFinder", "Epochal-Search", "ibou-search",
+  "MJ12bot", "Baiduspider-render", "SemrushBot-BA", "Barkrowler", "BraveSearchBot",
+  "Stripebot", "BingPreview", "MojeekBot", "deSearchBot", "RiverBot", "KyprosaBot",
+  "SeznamBot", "SERankingBacklinksBot", "Qwantbot", "HaloBot", "WebXtrendBot",
+  "DotBot", "ISONSearchBot", "FeedFetcher-Google", "Pinterestbot", "ZoominfoBot",
+  "KamataBot", "StackScopeBot", "Coccocbot-web", "AprycoBot", "BufferLinkPreviewBot",
+  "HarkBot", "AIWebIndex",
+];
 for (const agent of [
   "Mozilla/5.0 (compatible; PetalBot; +https://webmaster.petalsearch.com/site/petalbot)",
   "PetalBot/1.0", "Bytespider", "Googlebot/2.1", "Google-InspectionTool/1.0",
@@ -72,6 +82,14 @@ for (const agent of [
   ...["ChatGPT-User", "Claude-User", "Perplexity-User", "OAI-SearchBot",
     "Chrome-Lighthouse", "AhrefsSiteAudit", "meta-webindexer", "Googlebot-Image",
     "ReflectionBot"].map((name) => `${ua} (compatible; ${name}/1.0)`),
+  ...addedAgents.flatMap((name) => [
+    name,
+    `${name}/1.0`,
+    `${name} 1.0`,
+    `Mozilla/5.0 (compatible; ${name}/1.0)`,
+    `${ua} (compatible; ${name}/1.0)`,
+    `${ua},${name.toUpperCase()}/1.0`,
+  ]),
 ]) {
   nav.userAgent = agent;
   mountDataFast(true, () => consent);
@@ -103,6 +121,13 @@ for (const agent of [
   "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1 Copilot/1.0",
   ...["NotGPTBot", "GPTBotanical", "PetalBotanical", "Meta-WebIndexerReader",
     "Chrome-LighthouseTheme", "Other-GPTBot", "GPTBot_Reader"].map((name) => `${ua} ${name}/1.0`),
+  ...["Bravebot", "Google-Lens", "Dataprovider.com", "WoxaSearch", "Geedo",
+    "Epochal", "ibou", "Brave", "Stripe", "Bing", "Mojeek", "Qwant", "Pinterest",
+    "Zoominfo", "Buffer"].map((name) => `${ua} ${name}/1.0`),
+  ...addedAgents.flatMap((name) => [
+    `Not${name}`, `${name}Reader`, `${name}-Reader`, `${name}_Reader`,
+    `Other-${name}`, `Other_${name}`,
+  ]).map((name) => `${ua} ${name}/1.0`),
 ]) {
   nav.userAgent = agent;
   document.cookie = "datafast_ignore=false; other_datafast_ignore=true";
