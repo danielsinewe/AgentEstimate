@@ -103,7 +103,7 @@ export default function LandingPage() {
         </a>
         <nav aria-label="Primary navigation">
           <a href="#dashboard">Dashboard</a>
-          <a className="public-demo-link" href="#demo">CLI demo</a>
+          <a className="public-demo-link" href="#demo" onClick={() => trackDataFast("agenteta_demo_clicked")}>CLI demo</a>
           <a href="/overview"><LockKeyhole size={13} aria-hidden="true" /> My runs</a>
           <a href="https://github.com/danielsinewe/AgentEstimate" target="_blank" rel="noreferrer">
             <ArrowUpRight size={14} aria-hidden="true" /> Source

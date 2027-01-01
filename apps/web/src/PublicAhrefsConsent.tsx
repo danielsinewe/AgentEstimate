@@ -26,7 +26,7 @@ export default function PublicAhrefs() {
     return () => window.removeEventListener("storage", refresh);
   }, []);
   function chooseDataFast(allowed: boolean) {
-    setDatafastSelection(chooseDataFastConsent(allowed));
+    setDatafastSelection(chooseDataFastConsent(allowed, allowed));
     setOpen(false);
   }
 
@@ -75,7 +75,7 @@ export default function PublicAhrefs() {
         <p><a href="https://ahrefs.com/privacy-policy" target="_blank" rel="noreferrer noopener">Ahrefs privacy policy</a></p>
         <div><button type="button" onClick={() => choose('denied')}>Decline all analytics</button><button type="button" onClick={() => choose('granted')}>Allow Ahrefs visits</button></div>
         <div>
-          <p>DataFast can measure visits and public installation clicks across our projects after your separate permission. Private runs, accounts and form contents are excluded. Permission lasts up to 30 days. An essential denial preference lasts 31 days so withdrawal survives unavailable browser storage. Cookieless events use a session identifier in this browser tab and include a fixed public address, event name, device, language, timezone and connection information.</p>
+          <p>DataFast can measure visits and public installation clicks across our projects, plus clicks on this page’s CLI demo link, after your separate permission. Private runs, accounts and form contents are excluded. Permission lasts up to 30 days. An essential denial preference lasts 31 days so withdrawal survives unavailable browser storage. Cookieless events use a session identifier in this browser tab and include a fixed public address, event name, device, language, timezone and connection information.</p>
           <p>Public AI crawler requests may also be counted server-side using the public address, user agent and connection IP. Private addresses and cookies are excluded.</p>
           <p><a href="https://datafa.st/privacy-policy" target="_blank" rel="noreferrer noopener">DataFast privacy policy</a></p>
           <button type="button" onClick={() => chooseDataFast(true)}>Allow DataFast</button>
