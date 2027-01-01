@@ -18,7 +18,7 @@ class TestStorage {
 }
 function browserFixture(href = "https://example.com/") {
   const cookies = new Map<string, string>();
-  const document = Object.assign(new EventTarget(), { referrer: "" });
+  const document = Object.assign(new EventTarget(), { referrer: "", cookie: "" });
   Object.defineProperty(document, "cookie", {
     get: () => [...cookies].map(([key, value]) => `${key}=${value}`).join("; "),
     set: (raw: string) => {
