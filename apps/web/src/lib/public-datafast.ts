@@ -4,7 +4,7 @@ import {
 } from "datafast";
 import { publicDataFastPage, websiteId, domain } from "./datafast-config";
 
-const goals = new Set(["agenteta_plugin_install_clicked"] as const);
+const goals = new Set(["agenteta_plugin_install_clicked", "agenteta_demo_clicked"] as const);
 type Goal = typeof goals extends Set<infer T> ? T : never;
 let active: { page: string; permitted: () => boolean } | undefined;
 let lastPage = "";
@@ -25,7 +25,11 @@ export function datafastChoice(): "granted" | "denied" | "unselected" {
     return valid ? saved.allowed === true ? "granted" : "denied" : "unselected";
   } catch { return "unselected"; }
 }
-export function chooseDataFastConsent(allowed: boolean) {
+export function chooseDataFastConsent(allowed: boolean, demoDisclosureAccepted = false) {
+  let previous: { expiresAt: number } | undefined;
+  try {
+    if (datafastChoice() === "granted") previous = JSON.parse(localStorage.getItem(datafastConsentKey) || "null");
+  } catch { /* Optional preference storage may be unavailable. */ }
   if (!allowed) {
     deniedInMemory = true;
     // Outlasts every existing 30-day grant without storing an analytics identity.
@@ -35,7 +39,12 @@ export function chooseDataFastConsent(allowed: boolean) {
   }
   let persisted = false;
   try {
-    const value = JSON.stringify({ allowed, expiresAt: Date.now() + consentLifetime });
+    const value = JSON.stringify({
+      ...(allowed ? previous : {}),
+      allowed,
+      expiresAt: allowed && previous ? previous.expiresAt : Date.now() + consentLifetime,
+      ...(allowed && demoDisclosureAccepted ? { demoClickAllowed: true } : {}),
+    });
     localStorage.setItem(datafastConsentKey, value);
     persisted = localStorage.getItem(datafastConsentKey) === value;
   } catch { /* Optional preference storage may be unavailable. */ }
@@ -49,6 +58,12 @@ export function chooseDataFastConsent(allowed: boolean) {
     } catch { /* A denial remains effective until it can be safely cleared. */ }
   }
   return datafastChoice();
+}
+
+function demoClickPermitted() {
+  if (datafastChoice() !== "granted") return false;
+  try { return JSON.parse(localStorage.getItem(datafastConsentKey) || "null")?.demoClickAllowed === true; }
+  catch { return false; }
 }
 
 // Exact owner opt-out also applies to manual SDK calls.
@@ -82,6 +97,7 @@ function session() {
 function send(goal?: Goal) {
   try {
     if (!active || !active.permitted() || ignored() || (goal !== undefined && !goals.has(goal))) return;
+    if (goal === "agenteta_demo_clicked" && !demoClickPermitted()) return;
     const url = new URL(window.location.href);
     const href = publicDataFastPage(url);
     if (!href || href !== active.page || isInIframe() || isLikelyBot() ||

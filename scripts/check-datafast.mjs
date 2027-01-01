@@ -206,11 +206,56 @@ reloaded.mountDataFast(true, () => reloaded.datafastChoice() === "granted");
 const beforeRegrant = requests.length;
 reloaded.trackDataFast(firstGoal);
 assert.equal(requests.length, beforeRegrant + 1);
+// Only the updated, explicitly accepted disclosure permits the demo link goal.
+const demoGoal = "agenteta_demo_clicked";
+const legacyGrant = saved.get(consentKey);
+const legacyExpiry = JSON.parse(legacyGrant).expiresAt;
+let beforeDemo = requests.length;
+reloaded.trackDataFast(demoGoal);
+assert.equal(requests.length, beforeDemo, "legacy grants keep installation scope only");
+assert.equal(saved.get(consentKey), legacyGrant, "tracking never rewrites old choices");
+assert.equal(reloaded.chooseDataFastConsent(true, true), "granted");
+assert.equal(JSON.parse(saved.get(consentKey)).expiresAt, legacyExpiry, "scope upgrade preserves expiry");
+assert.equal(saved.get("other-vendor-choice"), "declined");
+reloaded.trackDataFast(demoGoal);
+assert.equal(requests.length, beforeDemo + 1);
+assert.deepEqual(requests.at(-1).event.extraData, { eventName: demoGoal });
+assert.equal(requests.at(-1).event.href, origin + "/");
+assert.doesNotMatch(requests.at(-1).options.body, /#demo|secret|private/);
+beforeDemo = requests.length;
+for (const href of [origin + "/overview", origin + "/?owner_preview=1", "https://unrelated.invalid/"]) {
+  window.location.href = href;
+  reloaded.trackDataFast(demoGoal);
+}
+window.location.href = origin + "/";
+for (const change of [{ globalPrivacyControl: true }, { doNotTrack: "1" }, { userAgent: "GPTBot/1.2" }]) {
+  const prior = { ...nav };
+  Object.assign(nav, change);
+  reloaded.trackDataFast(demoGoal);
+  for (const key of Object.keys(change)) delete nav[key];
+  Object.assign(nav, prior);
+}
+jar.set("datafast_ignore", "true");
+reloaded.trackDataFast(demoGoal);
+jar.delete("datafast_ignore");
+assert.equal(requests.length, beforeDemo, "current path and privacy vetoes remain effective");
+assert.equal(reloaded.chooseDataFastConsent(false), "denied");
+reloaded.trackDataFast(demoGoal);
+assert.equal(requests.length, beforeDemo, "withdrawal blocks the new goal at send time");
+assert.equal(reloaded.chooseDataFastConsent(true, true), "granted");
+const scopedGrant = saved.get(consentKey);
+saved.set(consentKey, JSON.stringify({ allowed: true, expiresAt: Date.now() - 1, demoClickAllowed: true }));
+reloaded.trackDataFast(demoGoal);
+assert.equal(requests.length, beforeDemo, "expired scope cannot send");
+saved.set(consentKey, scopedGrant);
+reloaded.trackDataFast(demoGoal);
+assert.equal(requests.length, beforeDemo + 1, "explicit regrant restores the new scope");
+console.log("Passed demo-link scope, unchanged legacy choices, expiry, withdrawal and send-time vetoes");
 // Both stores unavailable: never turn a failed new Allow into permission.
 saved.delete(consentKey);
 writesFail = true;
 Object.defineProperty(document, "cookie", { configurable: true, get() { throw new Error("cookies unavailable"); }, set() { throw new Error("cookies unavailable"); } });
 assert.notEqual(reloaded.chooseDataFastConsent(true), "granted");
 reloaded.trackDataFast(firstGoal);
-assert.equal(requests.length, beforeRegrant + 1);
+assert.equal(requests.length, beforeDemo + 1);
 console.log("Passed persisted failed-withdrawal veto, reload, failed/successful regrant and unavailable stores");
