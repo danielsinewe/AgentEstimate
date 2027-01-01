@@ -322,12 +322,8 @@ test("compiled preferences preserve ordinary choices and drive the real guarded 
     JSON.parse(localStorage.getItem(datafast.publicReturningVisitsKey)!)
       .expiresAt,
   ).toBe(original.expiresAt);
-  // Reopen a panel to capture the latest record, then synthetic Forget stays inert.
-  ui.stop();
-  const fresh = controls();
-  stop = fresh.stop;
-  fresh.render();
-  fresh.click("Visit analytics preferences");
+  // Keep the post-Remember panel open through activity and rotation.
+  const fresh = ui;
   fresh.click("Forget visits", false);
   expect(datafast.publicReturningVisitsEnabled()).toBe(true);
   fresh.click("Forget visits");

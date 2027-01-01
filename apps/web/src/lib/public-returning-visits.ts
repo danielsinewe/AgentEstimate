@@ -71,6 +71,34 @@ export function createPublicReturningVisits(options: {
     }
     return false;
   }
+  // Validate the full record, but bind displayed actions only to its fixed grant identity.
+  function parse(raw: string): RememberedVisit | undefined {
+    const value = JSON.parse(raw);
+    const grant = options.grant();
+    const now = Date.now();
+    if (
+      !grant ||
+      !Number.isSafeInteger(grant.expires) ||
+      grant.expires <= now ||
+      value?.version !== 1 ||
+      value.grant !== grant.signature ||
+      !isValidVisitorId(value.visitorId) ||
+      !isValidSessionId(value.sessionId) ||
+      !Number.isSafeInteger(value.count) ||
+      value.count < 1 ||
+      value.count > 1_000_000 ||
+      !Number.isSafeInteger(value.grantedAt) ||
+      value.grantedAt <= 0 ||
+      value.grantedAt > now ||
+      !Number.isSafeInteger(value.lastActivity) ||
+      (value.lastActivity !== 0 &&
+        (value.lastActivity < value.grantedAt || value.lastActivity > now)) ||
+      !Number.isSafeInteger(value.expiresAt) ||
+      value.expiresAt <= now ||
+      value.expiresAt !== Math.min(grant.expires, value.grantedAt + lifetime)
+    ) return;
+    return value as RememberedVisit;
+  }
   function read(reconcile = false): RememberedVisit | undefined {
     if (!options.publicPage() || veto) return;
     let raw: string | null = null;
@@ -84,30 +112,8 @@ export function createPublicReturningVisits(options: {
         }
         return;
       }
-      const value = JSON.parse(raw);
-      const grant = options.grant();
-      const now = Date.now();
-      if (
-        !grant ||
-        !Number.isSafeInteger(grant.expires) ||
-        grant.expires <= now ||
-        value?.version !== 1 ||
-        value.grant !== grant.signature ||
-        !isValidVisitorId(value.visitorId) ||
-        !isValidSessionId(value.sessionId) ||
-        !Number.isSafeInteger(value.count) ||
-        value.count < 1 ||
-        value.count > 1_000_000 ||
-        !Number.isSafeInteger(value.grantedAt) ||
-        value.grantedAt <= 0 ||
-        value.grantedAt > now ||
-        !Number.isSafeInteger(value.lastActivity) ||
-        (value.lastActivity !== 0 &&
-          (value.lastActivity < value.grantedAt || value.lastActivity > now)) ||
-        !Number.isSafeInteger(value.expiresAt) ||
-        value.expiresAt <= now ||
-        value.expiresAt !== Math.min(grant.expires, value.grantedAt + lifetime)
-      ) {
+      const value = parse(raw);
+      if (!value) {
         if (reconcile) revoke(raw);
         return;
       }
@@ -132,11 +138,14 @@ export function createPublicReturningVisits(options: {
   function context() {
     if (!options.publicPage()) return "unavailable";
     try {
+      const raw = localStorage.getItem(options.key);
+      const value = raw === null ? undefined : parse(raw);
+      if (raw !== null && !value) return "unavailable";
       return JSON.stringify([
         window.location.href,
         window.history?.state?.__TSR_key ?? window.history?.state?.key ?? null,
         options.grant()?.signature ?? null,
-        localStorage.getItem(options.key),
+        value ? identity(value) : null,
       ]);
     } catch {
       return "unavailable";

@@ -102,6 +102,7 @@ test("ordinary default and synthetic actions never store an identity", () => {
 });
 test("trusted choice has fixed cap; only eligible events start sessions 1, 1, 2", () => {
   expect(save()).toBe(true);
+  const displayed = visits.context();
   const initial = record();
   expect(initial.lastActivity).toBe(0);
   expect(initial.expiresAt).toBe(now + 30 * 86400000);
@@ -118,6 +119,9 @@ test("trusted choice has fixed cap; only eligible events start sessions 1, 1, 2"
   expect(next.sessionId).not.toBe(first.sessionId);
   expect(next.visitorId).toBe(first.visitorId);
   expect(next.expiresAt).toBe(initial.expiresAt);
+  expect(visits.context()).toBe(displayed);
+  expect(visits.save(false, true, displayed)).toBe(true);
+  expect(localStorage.getItem(key)).toBeNull();
 });
 test("short ordinary expiry caps retention and cannot be refreshed by activity", () => {
   grant!.expires = now + 120000;
@@ -130,7 +134,7 @@ test("short ordinary expiry caps retention and cannot be refreshed by activity",
   expect(localStorage.getItem(key)).toBeNull();
   expect(end).toBe(now);
 });
-test("sequential tabs adopt current shared session, while stale UI cannot withdraw it", () => {
+test("same-grant cross-tab session rotation keeps the displayed withdrawal current", () => {
   save();
   const first = visits.activeVisit()!;
   const stale = visits.context();
@@ -139,8 +143,9 @@ test("sequential tabs adopt current shared session, while stale UI cannot withdr
   const second = secondTab.activeVisit()!;
   expect(second.count).toBe(2);
   expect(second.visitorId).toBe(first.visitorId);
-  expect(visits.save(false, true, stale)).toBe(false);
   expect(visits.activeVisit()!.sessionId).toBe(second.sessionId);
+  expect(visits.save(false, true, stale)).toBe(true);
+  expect(localStorage.getItem(key)).toBeNull();
 });
 test("same-URL history changes reject stale actions", () => {
   const stale = visits.context();
@@ -314,4 +319,27 @@ test("observed interleaving preserves a newer record and falls back anonymously"
   expect(visits.activeVisit()).toBeUndefined();
   expect(other.enabled()).toBe(true);
   expect(localStorage.getItem(key)).not.toBeNull();
+});
+
+test("post-Remember context permits Forget after normal activity", () => {
+  save();
+  const displayed = visits.context();
+  now += 1000;
+  visits.activeVisit();
+  expect(visits.context()).toBe(displayed);
+  expect(visits.save(false, true, displayed)).toBe(true);
+  expect(localStorage.getItem(key)).toBeNull();
+});
+
+test("corruption and removal invalidate the displayed action without deleting changes", () => {
+  save();
+  const displayed = visits.context();
+  const corrupt = JSON.stringify({ ...record(), count: 0 });
+  localStorage.setItem(key, corrupt);
+  expect(visits.context()).toBe("unavailable");
+  expect(visits.save(false, true, displayed)).toBe(false);
+  expect(localStorage.getItem(key)).toBe(corrupt);
+  localStorage.removeItem(key);
+  expect(visits.save(false, true, displayed)).toBe(false);
+  expect(localStorage.getItem(key)).toBeNull();
 });
