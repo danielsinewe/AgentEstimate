@@ -407,3 +407,58 @@ test("compiled preferences preserve ordinary choices and drive the real guarded 
   expect(localStorage.getItem(datafast.publicReturningVisitsKey)).toBeNull();
   expect(requests).toHaveLength(beforeWithdrawal);
 });
+
+
+test("trusted updated DataFast control alone enables exact portfolio referral without changing other choices", () => {
+  const portfolioPage = "https://agentestimate.vercel.app/?utm_source=daniel_portfolio&utm_medium=referral&utm_campaign=launch_2026_11&utm_content=agenteta_forecast_review_guide";
+  const win = browserFixture(portfolioPage + "#demo");
+  const requests: { href: string; type: string }[] = [];
+  for (const [key, value] of Object.entries({
+    window: win, document: win.document, navigator: win.navigator,
+    localStorage: win.localStorage, sessionStorage: win.sessionStorage,
+    fetch: async (_url: string, options: RequestInit) => {
+      requests.push(JSON.parse(String(options.body)));
+      return new Response("{}");
+    },
+  })) {
+    descriptors.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
+    Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
+  }
+  let now = 1900000000000;
+  vi.spyOn(Date, "now").mockImplementation(() => now);
+  const key = "agentestimate-datafast-consent-v1";
+  datafast.setDataFastAnonymousContext(true);
+  datafast.chooseDataFastConsent(true, true);
+  const legacy = localStorage.getItem(key)!;
+  localStorage.setItem("fixture-ahrefs", "preserved");
+  localStorage.setItem("fixture-google", "preserved");
+  const ui = controls();
+  stop = ui.stop;
+  ui.render();
+  expect(requests).toHaveLength(1);
+  expect(requests[0]!.href).toBe("https://agentestimate.vercel.app/");
+  ui.click("Visit analytics preferences");
+  const allow = ui.handler("Allow DataFast");
+  allow({ nativeEvent: { isTrusted: false } });
+  expect(localStorage.getItem(key)).toBe(legacy);
+  ui.click("Allow DataFast", true);
+  const granted = JSON.parse(localStorage.getItem(key)!);
+  expect(granted.portfolioNotice).toBe(1);
+  expect(granted.expiresAt).toBe(JSON.parse(legacy).expiresAt);
+  expect(datafast.publicReturningVisitsEnabled()).toBe(false);
+  expect(localStorage.getItem("fixture-ahrefs")).toBe("preserved");
+  expect(localStorage.getItem("fixture-google")).toBe("preserved");
+  now += 2000;
+  datafast.mountDataFast(true, () => datafast.datafastChoice() === "granted");
+  expect(requests).toHaveLength(2);
+  expect(requests[1]!.href).toBe(portfolioPage);
+  datafast.trackDataFast("agenteta_demo_clicked");
+  expect(requests.at(-1)!.href).toBe("https://agentestimate.vercel.app/");
+  const saved = localStorage.getItem(key);
+  ui.auth({ user: {} });
+  allow({ nativeEvent: { isTrusted: true } });
+  expect(localStorage.getItem(key)).toBe(saved);
+  const count = requests.length;
+  datafast.trackDataFast("agenteta_plugin_install_clicked");
+  expect(requests).toHaveLength(count);
+});

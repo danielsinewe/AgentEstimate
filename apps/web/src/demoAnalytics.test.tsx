@@ -68,11 +68,13 @@ describe('public CLI demo link wiring', () => {
     const tree = elements(PublicAhrefs());
     expect(tree.some((element) => element.type === 'p' && String(element.props.children).includes('CLI demo link'))).toBe(true);
     const allow = tree.find((element) => element.type === 'button' && element.props.children === 'Allow DataFast');
-    click(allow);
-    expect(state.choose.mock.calls).toEqual([[true, true]]);
+    click(allow, { nativeEvent: { isTrusted: false } });
+    expect(state.choose).not.toHaveBeenCalled();
+    click(allow, { nativeEvent: { isTrusted: true } });
+    expect(state.choose.mock.calls).toEqual([[true, true, true]]);
     const decline = tree.find((element) => element.type === 'button' && element.props.children === 'Decline DataFast');
     click(decline);
-    expect(state.choose.mock.calls[1]).toEqual([false, false]);
+    expect(state.choose.mock.calls[1]).toEqual([false, false, false]);
   });
 
   it('keeps an existing complete choice closed until preferences are reopened', () => {
