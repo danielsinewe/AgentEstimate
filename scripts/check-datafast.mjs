@@ -253,11 +253,128 @@ saved.set(consentKey, scopedGrant);
 reloaded.trackDataFast(demoGoal);
 assert.equal(requests.length, beforeDemo + 1, "explicit regrant restores the new scope");
 console.log("Passed demo-link scope, unchanged legacy choices, expiry, withdrawal and send-time vetoes");
+// Only a fresh independent disclosure grants the exact published portfolio link.
+const portfolioPage = origin + "/?utm_source=daniel_portfolio&utm_medium=referral&utm_campaign=launch_2026_11&utm_content=agenteta_forecast_review_guide";
+const portfolioSource = portfolioPage + "#demo";
+window.location.href = portfolioSource;
+let clock = Date.now();
+const realNow = Date.now;
+Date.now = () => clock;
+function pageview(expected) {
+  clock += 2000;
+  const before = requests.length;
+  reloaded.mountDataFast(true, () => reloaded.datafastChoice() === "granted");
+  assert.equal(requests.length, before + 1, "one genuine pageview");
+  assert.equal(requests.at(-1).event.href, expected);
+  assert.equal(requests.at(-1).event.referrer, null);
+  assert.equal(requests.at(-1).event.type, "pageview");
+}
+const oldChoice = saved.get(consentKey);
+pageview(origin + "/");
+assert.equal(saved.get(consentKey), oldChoice, "visits never upgrade consent");
+const expiry = JSON.parse(oldChoice).expiresAt;
+assert.equal(reloaded.chooseDataFastConsent(true, false, true), "granted");
+assert.equal(JSON.parse(saved.get(consentKey)).expiresAt, expiry);
+assert.equal(JSON.parse(saved.get(consentKey)).demoClickAllowed, undefined);
+pageview(portfolioPage);
+const beforeUnacceptedDemo = requests.length;
+reloaded.trackDataFast(demoGoal);
+assert.equal(requests.length, beforeUnacceptedDemo, "portfolio permission cannot grant demo goal");
+reloaded.trackDataFast(firstGoal);
+assert.equal(requests.at(-1).event.href, origin + "/", "installation goal remains canonical");
+assert.deepEqual(requests.at(-1).event.extraData, { eventName: firstGoal });
+assert.equal(reloaded.chooseDataFastConsent(true, true, true), "granted");
+reloaded.trackDataFast(demoGoal);
+assert.equal(requests.at(-1).event.href, origin + "/", "demo goal remains canonical");
+const fixedGrant = saved.get(consentKey);
+for (const href of [
+  portfolioPage, portfolioPage + "#other", portfolioSource + "extra",
+  portfolioPage + "&extra=secret#demo", portfolioPage + "&utm_source=daniel_portfolio#demo",
+  origin + "/?utm_medium=referral&utm_source=daniel_portfolio&utm_campaign=launch_2026_11&utm_content=agenteta_forecast_review_guide#demo",
+  portfolioSource.replace("daniel_portfolio", "Daniel_portfolio"),
+  portfolioSource.replace("daniel_portfolio", "%64aniel_portfolio"),
+  origin + "/?email=private@example.invalid#demo",
+  origin + "/",
+]) {
+  window.location.href = href;
+  pageview(origin + "/");
+  assert.equal(saved.get(consentKey), fixedGrant, "rejected source never mutates grant");
+}
+window.location.href = portfolioSource;
+for (const record of [
+  { allowed: true, expiresAt: expiry, demoClickAllowed: true },
+  { allowed: true, expiresAt: expiry, returningVisits: true, portfolioNotice: true },
+  { allowed: true, expiresAt: expiry, portfolioNotice: 2 },
+]) {
+  saved.set(consentKey, JSON.stringify(record));
+  pageview(origin + "/");
+}
+saved.set(consentKey, fixedGrant);
+assert.equal(reloaded.chooseDataFastConsent(true, true), "granted");
+assert.equal(JSON.parse(saved.get(consentKey)).portfolioNotice, undefined, "ordinary renewal cannot spread an old marker");
+pageview(origin + "/");
+assert.equal(reloaded.chooseDataFastConsent(true, true, true), "granted");
+pageview(portfolioPage);
+const beforePrivacy = requests.length;
+for (const change of [{ globalPrivacyControl: true }, { doNotTrack: "1" }, { userAgent: "GPTBot/1.2" }]) {
+  const prior = { ...nav };
+  Object.assign(nav, change);
+  reloaded.mountDataFast(true, () => reloaded.datafastChoice() === "granted");
+  for (const key of Object.keys(change)) delete nav[key];
+  Object.assign(nav, prior);
+}
+for (const href of [portfolioSource.replace(origin, "https://unrelated.invalid"), portfolioSource.replace("/?", "/overview?"), portfolioSource.replace("/?", "/ahrefs-public?"), portfolioPage + "&owner_preview=1#demo"]) {
+  window.location.href = href;
+  reloaded.mountDataFast(true, () => reloaded.datafastChoice() === "granted");
+}
+window.location.href = portfolioSource;
+reloaded.setDataFastAnonymousContext(false);
+reloaded.mountDataFast(true, () => reloaded.datafastChoice() === "granted");
+reloaded.setDataFastAnonymousContext(true);
+assert.equal(requests.length, beforePrivacy);
+const accepted = saved.get(consentKey);
+// Revalidate after the caller permission callback immediately before dispatch.
+let permissionChecks = 0;
+clock += 2000;
+reloaded.mountDataFast(true, () => {
+  if (++permissionChecks === 2) window.location.href = origin + "/overview";
+  return true;
+});
+assert.equal(requests.length, beforePrivacy, "live private navigation vetoes dispatch");
+window.location.href = portfolioSource;
+clock += 2000;
+permissionChecks = 0;
+reloaded.mountDataFast(true, () => {
+  if (++permissionChecks === 2)
+    saved.set(consentKey, JSON.stringify({ allowed: true, expiresAt: JSON.parse(accepted).expiresAt }));
+  return true;
+});
+assert.equal(requests.length, beforePrivacy + 1);
+assert.equal(requests.at(-1).event.href, origin + "/", "dispatch rejects a withdrawn referral scope without losing the visit");
+saved.set(consentKey, accepted);
+const beforeExpiry = requests.length;
+saved.set(consentKey, JSON.stringify({ ...JSON.parse(accepted), expiresAt: clock - 1 }));
+reloaded.mountDataFast(true, () => reloaded.datafastChoice() === "granted");
+assert.equal(requests.length, beforeExpiry, "expired grant cannot send attribution");
+saved.set(consentKey, accepted);
+assert.equal(reloaded.chooseDataFastConsent(false), "denied");
+reloaded.mountDataFast(true, () => reloaded.datafastChoice() === "granted");
+assert.equal(requests.length, beforeExpiry, "withdrawal blocks attribution");
+assert.equal(reloaded.chooseDataFastConsent(true), "granted");
+writesFail = true;
+assert.equal(reloaded.chooseDataFastConsent(true, true, true), "granted");
+writesFail = false;
+pageview(origin + "/");
+assert.equal(JSON.parse(saved.get(consentKey)).portfolioNotice, undefined, "failed upgrade cannot grant attribution");
+Date.now = realNow;
+console.log("Passed exact portfolio referral, independent notice, canonical goals, rejection, privacy, expiry and failed persistence");
+
 // Both stores unavailable: never turn a failed new Allow into permission.
+const beforeUnavailableStores = requests.length;
 saved.delete(consentKey);
 writesFail = true;
 Object.defineProperty(document, "cookie", { configurable: true, get() { throw new Error("cookies unavailable"); }, set() { throw new Error("cookies unavailable"); } });
 assert.notEqual(reloaded.chooseDataFastConsent(true), "granted");
 reloaded.trackDataFast(firstGoal);
-assert.equal(requests.length, beforeDemo + 1);
+assert.equal(requests.length, beforeUnavailableStores);
 console.log("Passed persisted failed-withdrawal veto, reload, failed/successful regrant and unavailable stores");

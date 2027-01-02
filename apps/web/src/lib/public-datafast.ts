@@ -23,6 +23,10 @@ let memorySession = "";
 const datafastConsentKey = "agentestimate-datafast-consent-v1";
 const datafastDenialCookie = "__Host-agentestimate-datafast-denied";
 const consentLifetime = 30 * 86400000;
+// Only the published portfolio link is eligible; outgoing attribution is fixed.
+const portfolioPage =
+  "https://agentestimate.vercel.app/?utm_source=daniel_portfolio&utm_medium=referral&utm_campaign=launch_2026_11&utm_content=agenteta_forecast_review_guide";
+const portfolioSource = portfolioPage + "#demo";
 let deniedInMemory = false;
 export function datafastChoice(): "granted" | "denied" | "unselected" {
   try {
@@ -54,6 +58,7 @@ export function datafastChoice(): "granted" | "denied" | "unselected" {
 export function chooseDataFastConsent(
   allowed: boolean,
   demoDisclosureAccepted = false,
+  portfolioDisclosureAccepted = false,
 ) {
   let previous: { expiresAt: number } | undefined;
   try {
@@ -83,11 +88,11 @@ export function chooseDataFastConsent(
   let persisted = false;
   try {
     const value = JSON.stringify({
-      ...(allowed ? previous : {}),
       allowed,
       expiresAt:
         allowed && previous ? previous.expiresAt : Date.now() + consentLifetime,
       ...(allowed && demoDisclosureAccepted ? { demoClickAllowed: true } : {}),
+      ...(allowed && portfolioDisclosureAccepted ? { portfolioNotice: 1 } : {}),
     });
     localStorage.setItem(datafastConsentKey, value);
     persisted = localStorage.getItem(datafastConsentKey) === value;
@@ -124,6 +129,18 @@ function demoClickPermitted() {
     return (
       JSON.parse(localStorage.getItem(datafastConsentKey) || "null")
         ?.demoClickAllowed === true
+    );
+  } catch {
+    return false;
+  }
+}
+
+function portfolioPermitted() {
+  if (datafastChoice() !== "granted") return false;
+  try {
+    return (
+      JSON.parse(localStorage.getItem(datafastConsentKey) || "null")
+        ?.portfolioNotice === 1
     );
   } catch {
     return false;
@@ -295,11 +312,19 @@ function send(goal?: Goal) {
       ...(goal === undefined ? {} : { extraData: { eventName: goal } }),
     };
     if (
-      !publicDataFastContext() ||
       !active?.permitted() ||
-      (remembered && !returningVisits.enabled())
+      (remembered && !returningVisits.enabled()) ||
+      !publicDataFastContext()
     )
       return;
+    // Recheck the live source and independent grant at dispatch. Goals retain
+    // their canonical address; rejected attribution still permits a pageview.
+    if (
+      goal === undefined &&
+      window.location.href === portfolioSource &&
+      portfolioPermitted()
+    )
+      payload.href = portfolioPage;
     void fetch("https://datafa.st/api/events", {
       method: "POST",
       headers: { "Content-Type": "application/json" },

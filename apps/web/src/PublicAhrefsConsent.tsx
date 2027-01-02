@@ -109,9 +109,9 @@ export default function PublicAhrefs() {
     window.addEventListener("storage", refresh);
     return () => window.removeEventListener("storage", refresh);
   }, []);
-  function chooseDataFast(allowed: boolean) {
-    if (!publicDataFastContext()) return;
-    setDatafastSelection(chooseDataFastConsent(allowed, allowed));
+  function chooseDataFast(allowed: boolean, trusted = false) {
+    if (!publicDataFastContext() || (allowed && !trusted)) return;
+    setDatafastSelection(chooseDataFastConsent(allowed, allowed, allowed));
     setOpen(false);
   }
 
@@ -265,6 +265,13 @@ export default function PublicAhrefs() {
               browser storage. By default, cookieless events use a session
               identifier in this browser tab and include a fixed public address,
               event name, device, language, timezone and connection information.
+              For the exact public portfolio demo link, Allow DataFast also
+              permits fixed referral tags on the landing page visit:
+              utm_source=daniel_portfolio, utm_medium=referral,
+              utm_campaign=launch_2026_11 and
+              utm_content=agenteta_forecast_review_guide. Other queries,
+              fragments and referring URLs are excluded. This does not change
+              Ahrefs or returning-visit permissions.
             </p>
             <p>
               Public AI crawler requests may also be counted server-side using
@@ -280,7 +287,12 @@ export default function PublicAhrefs() {
                 DataFast privacy policy
               </a>
             </p>
-            <button type="button" onClick={() => chooseDataFast(true)}>
+            <button
+              type="button"
+              onClick={(event) =>
+                chooseDataFast(true, event.nativeEvent.isTrusted)
+              }
+            >
               Allow DataFast
             </button>
             <button type="button" onClick={() => chooseDataFast(false)}>
